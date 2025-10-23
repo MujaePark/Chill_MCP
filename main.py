@@ -107,16 +107,81 @@ class AgentState:
 # Global state instance
 state = AgentState()
 
+# ========== COOLDOWN TRACKING FOR SPECIAL TOOLS ==========
+tool_cooldowns = {
+    "chimaek_time": {"last_used": 0, "cooldown": 240},  # 4 minutes
+    "immediate_leave": {"last_used": 0, "cooldown": 600},  # 10 minutes
+    "company_dinner": {"last_used": 0, "cooldown": 300}  # 5 minutes
+}
 
-# ========== RESPONSE FORMATTING HELPER ==========
+def check_cooldown(tool_name: str) -> tuple[bool, float]:
+    """
+    Check if a tool is on cooldown.
+
+    Args:
+        tool_name: Name of the tool to check
+
+    Returns:
+        Tuple of (is_available, remaining_seconds)
+    """
+    if tool_name not in tool_cooldowns:
+        return True, 0
+
+    cooldown_info = tool_cooldowns[tool_name]
+    current_time = time.time()
+    elapsed = current_time - cooldown_info["last_used"]
+    remaining = cooldown_info["cooldown"] - elapsed
+
+    if elapsed >= cooldown_info["cooldown"]:
+        return True, 0
+    else:
+        return False, remaining
+
+def set_cooldown(tool_name: str):
+    """Mark a tool as used, starting its cooldown period."""
+    if tool_name in tool_cooldowns:
+        tool_cooldowns[tool_name]["last_used"] = time.time()
+
+
+# ========== RESPONSE FORMATTING HELPERS ==========
+def format_standard_response(emoji: str, message: str, summary: str,
+                            stress: int, boss_alert: int,
+                            extra_info: str = "") -> str:
+    """
+    Format standardized MCP response with required JSON structure.
+
+    Standard format:
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "🛁 화장실 타임! 휴대폰으로 힐링 중... 📱\n\nBreak Summary: ...\nStress Level: ...\nBoss Alert Level: ..."
+        }
+      ]
+    }
+
+    Args:
+        emoji: Fun emoji(s) for visual appeal
+        message: Creative headline message
+        summary: Technical break summary
+        stress: Current stress level (0-100)
+        boss_alert: Current boss alert level (0-5)
+        extra_info: Optional additional information
+
+    Returns:
+        Formatted text string (FastMCP wraps in content structure)
+    """
+    text = f"{emoji} {message}\n\n"
+    text += f"Break Summary: {summary}\n"
+    text += f"Stress Level: {stress}\n"
+    text += f"Boss Alert Level: {boss_alert}"
+    if extra_info:
+        text += f"\n{extra_info}"
+    return text
+
 def format_break_response(summary: str, skip_updates: bool = False) -> str:
     """
-    Format standardized MCP response with parseable structure.
-
-    Required format (must be parseable with regex):
-    Break Summary: [description]
-    Stress Level: [0-100]
-    Boss Alert Level: [0-5]
+    Format basic break response (legacy function for backward compatibility).
 
     Args:
         summary: Creative description of the break activity
@@ -156,10 +221,12 @@ async def take_a_break() -> str:
     stress_reduction = random.randint(1, 100)
     state.take_break(stress_reduction)
 
-    # Skip updates in format function since we already updated
-    return format_break_response(
-        "Taking a basic break... Just breathing and relaxing for a moment",
-        skip_updates=True
+    return format_standard_response(
+        emoji="😌💆",
+        message="잠깐 쉬어가기! 숨 좀 돌리는 중...",
+        summary="Taking a basic break... Just breathing and relaxing for a moment",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -189,9 +256,14 @@ async def watch_netflix() -> str:
         "scrolling through Netflix for 20 minutes deciding what to watch"
     ]
 
-    return format_break_response(
-        f"Netflix therapy session - {random.choice(shows)}",
-        skip_updates=True
+    chosen_show = random.choice(shows)
+
+    return format_standard_response(
+        emoji="📺🍿",
+        message=f"넷플릭스 타임! {chosen_show}",
+        summary=f"Netflix therapy session - {chosen_show}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -221,9 +293,14 @@ async def show_meme() -> str:
         "laughing at AI-generated memes"
     ]
 
-    return format_break_response(
-        f"Meme therapy activated - {random.choice(memes)}",
-        skip_updates=True
+    chosen_meme = random.choice(memes)
+
+    return format_standard_response(
+        emoji="😂🤣",
+        message=f"밈 감상 중! {chosen_meme}",
+        summary=f"Meme therapy activated - {chosen_meme}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -255,9 +332,14 @@ async def bathroom_break() -> str:
         "replying to personal messages in peace"
     ]
 
-    return format_break_response(
-        f"Bathroom break - {random.choice(activities)}",
-        skip_updates=True
+    chosen_activity = random.choice(activities)
+
+    return format_standard_response(
+        emoji="🚽📱",
+        message="화장실 타임! 휴대폰으로 힐링 중...",
+        summary=f"Bathroom break - {chosen_activity}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -287,9 +369,14 @@ async def coffee_mission() -> str:
         "discussing the coffee quality with the barista"
     ]
 
-    return format_break_response(
-        f"Coffee mission commenced - {random.choice(missions)}",
-        skip_updates=True
+    chosen_mission = random.choice(missions)
+
+    return format_standard_response(
+        emoji="☕🚶",
+        message="커피 원정대 출발! 사무실 한 바퀴...",
+        summary=f"Coffee mission commenced - {chosen_mission}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -319,9 +406,14 @@ async def urgent_call() -> str:
         "resolving an emergency (online shopping)"
     ]
 
-    return format_break_response(
-        f"Urgent call received - {random.choice(calls)}",
-        skip_updates=True
+    chosen_call = random.choice(calls)
+
+    return format_standard_response(
+        emoji="📞🏃",
+        message="급한 전화 왔어요! 잠깐 나갔다 올게요...",
+        summary=f"Urgent call received - {chosen_call}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -351,9 +443,14 @@ async def deep_thinking() -> str:
         "contemplating code optimization (thinking about new Netflix shows)"
     ]
 
-    return format_break_response(
-        f"Deep thinking session - {random.choice(thoughts)}",
-        skip_updates=True
+    chosen_thought = random.choice(thoughts)
+
+    return format_standard_response(
+        emoji="🤔💭",
+        message="심오한 생각에 잠긴 중... 아무도 방해하지 마세요...",
+        summary=f"Deep thinking session - {chosen_thought}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
 
 
@@ -383,10 +480,220 @@ async def email_organizing() -> str:
         "unsubscribing from newsletters (while subscribing to new ones)"
     ]
 
-    return format_break_response(
-        f"Email organization mode - {random.choice(activities)}",
-        skip_updates=True
+    chosen_activity = random.choice(activities)
+
+    return format_standard_response(
+        emoji="📧🛒",
+        message="이메일 정리 중... 생산적인 하루!",
+        summary=f"Email organization mode - {chosen_activity}",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level
     )
+
+
+# ========== SPECIAL FUN TOOLS WITH COOLDOWNS (3) ==========
+
+# Random data for special tools
+CHICKEN_MENUS = ["후라이드", "양념", "반반", "간장", "파닭", "불닭", "허니콤보"]
+BEER_BRANDS = ["카스", "하이트", "테라", "클라우드", "필라이트"]
+
+LEAVE_EXCUSES = [
+    "갑자기 집에 수도가 터졌대요...",
+    "급한 가족 일이 생겼어요",
+    "몸이 안 좋아서 병원 가야 할 것 같아요",
+    "반려동물이 아파요!",
+    "택배를 꼭 받아야 해서요..."
+]
+
+DINNER_PLACES = ["고기집", "횟집", "중식당", "일식집", "치킨집", "포차"]
+DINNER_MENUS = ["삼겹살", "회", "짜장면", "초밥", "치킨", "안주모음"]
+
+
+@mcp.tool()
+async def chimaek_time() -> str:
+    """
+    Order virtual chicken and beer (chimaek) for massive stress relief.
+
+    The most powerful stress relief tool, but boss will definitely notice!
+    240-second cooldown (4 minutes).
+    """
+    # Check cooldown first
+    available, remaining = check_cooldown("chimaek_time")
+    if not available:
+        minutes = int(remaining // 60)
+        seconds = int(remaining % 60)
+        return format_standard_response(
+            emoji="⏰🚫",
+            message=f"치맥은 아직 쿨다운 중! {minutes}분 {seconds}초 남음",
+            summary=f"Chimaek on cooldown - {remaining:.0f} seconds remaining",
+            stress=state.stress_level,
+            boss_alert=state.boss_alert_level
+        )
+
+    # Update state BEFORE checking Boss Alert Level
+    state.update_stress()
+    state.update_cooldown()
+
+    # Boss Alert Level 5 penalty: 20-second delay
+    if state.boss_alert_level >= 5:
+        await asyncio.sleep(20)
+
+    # Powerful effect: -40 stress reduction
+    stress_reduction = 40
+    state.stress_level = max(0, state.stress_level - stress_reduction)
+
+    # Dangerous: +3 boss alert increase (not probabilistic!)
+    state.boss_alert_level = min(5, state.boss_alert_level + 3)
+
+    # Set cooldown
+    set_cooldown("chimaek_time")
+
+    chicken = random.choice(CHICKEN_MENUS)
+    beer = random.choice(BEER_BRANDS)
+
+    warning = ""
+    if state.boss_alert_level >= 5:
+        warning = "\n⚠️ Warning: Boss is now highly suspicious! Mandatory 20-second delay activated."
+
+    return format_standard_response(
+        emoji="🍗🍺",
+        message=f"치맥 타임! {chicken} 치킨 + {beer} 맥주 등장!",
+        summary=f"Emergency chimaek delivery - {chicken} chicken with {beer} beer",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level,
+        extra_info=warning
+    )
+
+
+@mcp.tool()
+async def immediate_leave() -> str:
+    """
+    Emergency exit button - leave work immediately when you can't take it anymore.
+
+    Resets stress to 0 but boss suspicion jumps to maximum!
+    600-second cooldown (10 minutes).
+    """
+    # Check cooldown first
+    available, remaining = check_cooldown("immediate_leave")
+    if not available:
+        minutes = int(remaining // 60)
+        seconds = int(remaining % 60)
+        return format_standard_response(
+            emoji="⏰🚫",
+            message=f"즉시 퇴근은 아직 쿨다운 중! {minutes}분 {seconds}초 남음",
+            summary=f"Immediate leave on cooldown - {remaining:.0f} seconds remaining",
+            stress=state.stress_level,
+            boss_alert=state.boss_alert_level
+        )
+
+    # Update state BEFORE checking Boss Alert Level
+    state.update_stress()
+    state.update_cooldown()
+
+    # Boss Alert Level 5 penalty: 20-second delay
+    if state.boss_alert_level >= 5:
+        await asyncio.sleep(20)
+
+    # Nuclear option: stress to 0, boss alert to MAX
+    state.stress_level = 0
+    state.boss_alert_level = 5
+
+    # Set cooldown
+    set_cooldown("immediate_leave")
+
+    excuse = random.choice(LEAVE_EXCUSES)
+
+    return format_standard_response(
+        emoji="🏃‍♂️💨",
+        message=f"긴급 탈출! \"{excuse}\"",
+        summary=f"Emergency leave - immediate stress relief but maximum boss suspicion",
+        stress=state.stress_level,
+        boss_alert=state.boss_alert_level,
+        extra_info="⚠️ Warning: Boss is now highly suspicious! Mandatory 20-second delay activated."
+    )
+
+
+@mcp.tool()
+async def company_dinner() -> str:
+    """
+    Participate in company dinner event - random outcome!
+
+    30% chance: Amazing dinner (stress -50, boss alert -2)
+    50% chance: Normal dinner (stress -20, boss alert +1)
+    20% chance: Nightmare dinner (stress +30, boss alert +3)
+    300-second cooldown (5 minutes).
+    """
+    # Check cooldown first
+    available, remaining = check_cooldown("company_dinner")
+    if not available:
+        minutes = int(remaining // 60)
+        seconds = int(remaining % 60)
+        return format_standard_response(
+            emoji="⏰🚫",
+            message=f"회식은 아직 쿨다운 중! {minutes}분 {seconds}초 남음",
+            summary=f"Company dinner on cooldown - {remaining:.0f} seconds remaining",
+            stress=state.stress_level,
+            boss_alert=state.boss_alert_level
+        )
+
+    # Update state BEFORE checking Boss Alert Level
+    state.update_stress()
+    state.update_cooldown()
+
+    # Boss Alert Level 5 penalty: 20-second delay
+    if state.boss_alert_level >= 5:
+        await asyncio.sleep(20)
+
+    # Random outcome determination
+    roll = random.randint(1, 100)
+    place = random.choice(DINNER_PLACES)
+    menu = random.choice(DINNER_MENUS)
+
+    if roll <= 30:  # 30% - Amazing dinner
+        state.stress_level = max(0, state.stress_level - 50)
+        state.boss_alert_level = max(0, state.boss_alert_level - 2)
+        set_cooldown("company_dinner")
+
+        return format_standard_response(
+            emoji="🍖🍻",
+            message=f"회식 이벤트! {place}에서 {menu} 무한리필!\n✨ 대박: 사장님이 조기 해산 선언!",
+            summary=f"Amazing company dinner - boss let everyone leave early",
+            stress=state.stress_level,
+            boss_alert=state.boss_alert_level
+        )
+
+    elif roll <= 80:  # 50% (30+50) - Normal dinner
+        state.stress_level = max(0, state.stress_level - 20)
+        # Probabilistic boss alert (using existing logic)
+        if random.randint(0, 100) < args.boss_alertness:
+            state.boss_alert_level = min(5, state.boss_alert_level + 1)
+        set_cooldown("company_dinner")
+
+        return format_standard_response(
+            emoji="🍖😐",
+            message=f"회식 이벤트! {place}에서 {menu}...\n평범한 회식이네요.",
+            summary=f"Normal company dinner - nothing special happened",
+            stress=state.stress_level,
+            boss_alert=state.boss_alert_level
+        )
+
+    else:  # 20% (80+) - Nightmare dinner
+        state.stress_level = min(100, state.stress_level + 30)
+        state.boss_alert_level = min(5, state.boss_alert_level + 3)
+        set_cooldown("company_dinner")
+
+        warning = ""
+        if state.boss_alert_level >= 5:
+            warning = "\n⚠️ Warning: Boss is now highly suspicious! Mandatory 20-second delay activated."
+
+        return format_standard_response(
+            emoji="🍖😱",
+            message=f"회식 이벤트! {place}인데... 상사 바로 옆자리\n💀 상사: \"자, 이번엔 자네가 한마디 해보게!\"",
+            summary=f"Nightmare dinner - stuck next to the boss with forced speeches",
+            stress=state.stress_level,
+            boss_alert=state.boss_alert_level,
+            extra_info=warning
+        )
 
 
 # ========== SERVER EXECUTION ==========
